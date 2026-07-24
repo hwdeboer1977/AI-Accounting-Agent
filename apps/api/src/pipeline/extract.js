@@ -1,16 +1,10 @@
-// src/accountingAgent.js
-import "dotenv/config";
+// apps/api/src/pipeline/extract.js
+// LLM extraction — ported verbatim (prompt + strict json_schema) from the
+// original src/accountingAgent.js. Turns raw invoice text into structured fields.
 import OpenAI from "openai";
-import fs from "fs";
-import path from "path";
+import { config } from "../config.js";
 
-const client = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
-
-/* ---------------------------------------------------------
-   SYSTEM PROMPT
---------------------------------------------------------- */
+const client = new OpenAI({ apiKey: config.openaiApiKey });
 
 const systemPrompt = `
 You are an accounting extraction agent for a Dutch freelancer.
@@ -46,11 +40,7 @@ Do NOT include extra fields.
 Do NOT explain anything.
 `;
 
-/* ---------------------------------------------------------
-   JSON SCHEMA
---------------------------------------------------------- */
-
-const invoiceSchema = {
+export const invoiceSchema = {
   type: "object",
   properties: {
     vendor: { type: "string" },
@@ -87,11 +77,11 @@ const invoiceSchema = {
   additionalProperties: false,
 };
 
-/* ---------------------------------------------------------
-   MAIN FUNCTION (USED BY TELEGRAM BOT)
---------------------------------------------------------- */
+export async function extractFromText(invoiceText) {
+  if (!config.openaiApiKey) {
+    throw new Error("OPENAI_API_KEY is not set");
+  }
 
-export async function runAccountingAgent(invoiceText) {
   const response = await client.responses.create({
     model: "gpt-4.1-mini",
     input: [
@@ -108,34 +98,8 @@ export async function runAccountingAgent(invoiceText) {
     },
   });
 
-  const jsonStr = response.output_text;
-
-  let obj;
-  try {
-    obj = JSON.parse(jsonStr);
-  } catch (err) {
-    console.error("❌ Failed to parse JSON:", err);
-    throw new Error("Could not parse invoice JSON");
-  }
-
-  // Save output to file
-  const outputDir = path.join(process.cwd(), "src/output");
-  if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-  }
-
-  const safeVendor = (obj.vendor || "unknown")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  const safeDate = (obj.date || "unknown-date").replace(/[^0-9-]/g, "");
-
-  const fileName = `invoice_${safeVendor}_${safeDate}.json`;
-  const filePath = path.join(outputDir, fileName);
-
-  fs.writeFileSync(filePath, JSON.stringify(obj, null, 2), "utf8");
-  console.log(`💾 Saved parsed invoice to: ${filePath}`);
-
+  const obj = JSON.parse(response.output_text);
+  // Normalize `date` -> `invoice_date` naming used throughout the store.
+  obj.invoice_date = obj.date;
   return obj;
 }

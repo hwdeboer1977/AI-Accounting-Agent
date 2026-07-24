@@ -1,10 +1,39 @@
+# dependencies
+node_modules
+**/node_modules/
+
+# env
 .env*
 *.env
-node_modules
-src/data
-src/output
-src/tmp
-src/tools
-tmp/
-accountingagent-480811-d68f4851ebd9.json
+!**/.env.example
+
+# secrets (legacy Google service account)
+accountingagent-*.json
+
+# API runtime data
+apps/api/storage/
+apps/api/data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# tesseract training data cache
 eng*
+**/tmp/
+
+# generated sample (regenerate with: node apps/api/samples/generate-pdf.mjs)
+apps/api/samples/sample-invoice.pdf
+
+# Next.js
+apps/web/.next/
+apps/web/out/
+
+# Expo / React Native
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/web-build/
+
+# misc
+.DS_Store
+*.log

@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-ink text-fg antialiased;
+  font-family: theme("fontFamily.sans");
+}
+
+/* Facturis serif display */
+.font-display {
+  font-family: theme("fontFamily.serif");
+  letter-spacing: -0.015em;
+}
+
+/* uppercase mono eyebrow */
+.eyebrow {
+  font-family: theme("fontFamily.mono");
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  @apply text-brand-2;
+}
+
+/* subtle violet dot-grid backdrop for auth / empty states */
+.bg-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgba(124, 107, 255, 0.14) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* soft violet glow */
+.glow-violet {
+  background: radial-gradient(circle, rgba(124, 107, 255, 0.14), rgba(124, 107, 255, 0.03) 45%, transparent 70%);
+  filter: blur(24px);
+}
+
+::placeholder {
+  color: #9aa0b4;
+}
+
+/* thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(18, 22, 45, 0.18) transparent;
+}

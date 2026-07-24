@@ -1,208 +1,146 @@
 # AI Accounting Agent
 
-A fully automated, AI-powered accounting workflow that extracts data from invoices, calculates VAT, categorizes expenses, and stores results in Google Sheets — all through a Telegram bot interface.
+Photograph or upload an invoice → it's OCR'd / parsed, the vendor, amounts and
+**Dutch BTW** are extracted, you review and correct the fields, then **book** it.
+A **web app** and a **mobile app** are both thin clients of one backend — the same
+"clients converge on a single API" shape you'd build for a real B2B product, in
+miniature.
 
-This project combines:
-
-- **OCR (image → text)**
-- **LLM-based invoice parsing**
-- **VAT & category logic**
-- **Fallback dialogue for unclear invoices**
-- **Automatic saving of results to Google Sheets**
-- **Telegram as a lightweight mobile interface**
-
-Perfect for freelancers who want simple, fast, automated bookkeeping.
+> This is a **showcase demo**, not a commercial product. Scope is deliberately
+> bounded (see [Scope](#scope--whats-mocked)).
 
 ---
 
-## ⭐ Features
+## Architecture — one backend, two clients
 
-### ✔️ Upload invoices via Telegram
+```mermaid
+flowchart LR
+  web["🖥️ Web app<br/>(Next.js)"] --> api
+  mobile["📱 Mobile app<br/>(Expo)"] --> api
+  api["⚙️ API<br/>(Express)"] --> db[("🗃️ SQLite")]
+  api --> pipe["Pipeline:<br/>route → extract → VAT"]
+  pipe --> openai["OpenAI<br/>gpt-4.1-mini"]
+```
 
-Send a picture or screenshot of any invoice directly to your bot.
+Every client just uploads a document and polls for the result.
+All the real work — routing by input type, OCR, LLM extraction, VAT reconciliation,
+the audit trail — lives in the API.
 
-### ✔️ OCR + AI parsing
+### Input-type routing (the interesting bit)
 
-Extracts:
+The backend picks a path per document and shows which one it took:
 
-- Vendor
-- Invoice number
-- Date
-- Amount incl./excl. VAT
-- VAT rate + VAT amount
-- Category & subcategory
-- Confidence score
+| Input | Path label | Uses AI? |
+|-------|-----------|----------|
+| UBL e-invoice (XML) | **UBL detected — booked without AI** | No — parsed directly |
+| Born-digital PDF | **Born-digital PDF — text layer + AI** | Text layer → LLM |
+| Photo / scan | **Scan/photo — OCR + AI** | Tesseract OCR → LLM |
 
-### ✔️ Dutch VAT logic
+### Audit trail
 
-Supports:
-
-- 21%
-- 9%
-- 0%  
-  Automatically computes excl. VAT.
-
-### ✔️ Automatic fallback dialogue
-
-If OCR/AI confidence is low, the bot asks the user to either:
-
-- Send a clearer photo
-- OR enter invoice details manually in one line
-
-### ✔️ Saves structured data to Google Sheets
-
-Creates monthly tabs automatically, such as:
-
-- `Invoices December 2025`
-- `Invoices January 2026`
-
-Each invoice becomes a row in the correct monthly sheet.
-
-### ✔️ Local JSON output
-
-Parsed invoices are saved in `src/output/` for debugging.
+Every invoice keeps the **original file**, the **raw machine extraction**
+(immutable), and **every human correction** — visible on the review page.
 
 ---
 
-# 📁 Project Structure
+## Repo layout (npm workspaces)
 
 ```
-AI-Accounting-Agent/
-│
-├── .env
-├── package.json
-├── src/
-│   ├── accountingAgent.js
-│   ├── googleSheets.js
-│   ├── telegramBot.js
-│   ├── data/
-│   ├── output/
-│   ├── tmp/
-│   └── tools/
-└── README.md
+apps/
+  api/        Express + better-sqlite3 — the one backend
+    src/pipeline/   router · extract (OpenAI) · ubl · vat
+    migrations/     001_init.sql (invoices · extractions · corrections)
+    samples/        UBL, PDF, (drop your own receipt.jpg)
+  web/        Next.js (App Router) + Tailwind + Recharts
+                login · inbox+upload · split-pane review · dashboard
+  mobile/     Expo (React Native) — camera → submit → poll → booked
 ```
 
 ---
 
-# 🧠 Script Overview
+## Prerequisites
 
-## 1. `src/accountingAgent.js` — LLM extraction engine
+- Node.js 18+ (uses global `fetch`/`FormData`)
+- An **OpenAI API key** (only needed for the PDF/photo paths; UBL works without one)
 
-Handles AI parsing of invoice text using OpenAI’s Responses API.
+## Setup
 
-Responsibilities:
+Each app is self-contained (its own `node_modules`). Install all three at once:
 
-- Receives raw OCR text
-- Sends to LLM with enforced schema
-- Extracts vendor, dates, amounts, VAT, categories
-- Generates a confidence score
-- Saves parsed invoice as JSON in `/src/output`
-
-This is the core "reasoning engine" of the project.
-
----
-
-## 2. `src/googleSheets.js` — Google Sheets storage layer
-
-Responsibilities:
-
-- Authenticate via Google Service Account
-- Open spreadsheet by ID
-- Create monthly sheets automatically
-- Append invoice rows in consistent format
-- Safe handling of private key (via `.env` or `.pem`)
-
-This script provides persistent storage.
-
----
-
-## 3. `src/telegramBot.js` — Telegram interface & workflow
-
-Handles:
-
-- Receiving images
-- Downloading invoice photos
-- OCR preprocessing + extraction
-- Calling `accountingAgent.js`
-- Fallback dialogue on low confidence
-- Saving validated invoices to Google Sheets
-- Managing per-user workflow state
-
-Acts as the user interface of the Accounting Agent.
-
----
-
-# 🔧 Requirements
-
-Install dependencies:
-
-```
-npm install
+```bash
+npm run install:all
+# …or individually:
+cd apps/api && npm install
+cd apps/web && npm install
+cd apps/mobile && npm install
 ```
 
-Included packages:
+Copy the env templates and fill them in:
 
-- node-telegram-bot-api
-- openai
-- tesseract.js
-- google-spreadsheet
-- dotenv
-
----
-
-# 🔐 Environment Variables (`.env`)
-
+```bash
+cp apps/api/.env.example      apps/api/.env        # add OPENAI_API_KEY
+cp apps/web/.env.example      apps/web/.env        # optional — defaults to localhost:4000
+cp apps/mobile/.env.example   apps/mobile/.env     # set your LAN IP for a real device
 ```
-TELEGRAM_BOT_TOKEN=123456:ABCDEF
-OPENAI_API_KEY=your_openai_key_here
 
-GOOGLE_SHEETS_INVOICES_ID=your_spreadsheet_id
-GOOGLE_SERVICE_ACCOUNT_EMAIL=service-account@project-id.iam.gserviceaccount.com
+Demo login (both clients): **demo@accounting.dev** / **demo1234** (change in `apps/api/.env`).
 
-# Either:
-GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+## Run
 
-# OR recommended:
-GOOGLE_PRIVATE_KEY_FILE=src/service-account-private-key.pem
+```bash
+npm run dev:api        # http://localhost:4000
+npm run dev:web        # http://localhost:3000
+npm run dev:mobile     # Expo — scan the QR with Expo Go
+
+# generate the sample born-digital PDF (once):
+node apps/api/samples/generate-pdf.mjs
 ```
 
 ---
 
-# ▶️ Running the Bot
+## The 90-second demo loop
 
-Start your Telegram bot with:
+1. On your **phone**, open the mobile app, snap a *bonnetje*.
+2. Watch it appear **processed** in the **web** inbox (`/`).
+3. Open it — original on the left, extracted fields on the right — **correct one field**.
+4. Click **Book**. (Optionally hit *Export to Moneybird* to see the real API payload.)
+5. Open the **Dashboard** — totals and the **BTW 21/9/0%** breakdown update.
 
-```
-node src/telegramBot.js
-```
-
-Make sure:
-
-- `.env` is configured correctly
-- Service account has **Editor** access to the spreadsheet
-
-Then open Telegram and type:
-
-```
-/start
-```
-
-Upload an invoice photo and your Accounting Agent processes it fully automatically.
+That loop across two devices is the whole pitch.
 
 ---
 
-# 🚀 Future Improvements
+## Deploy
 
-- Google Vision OCR for better clarity
-- Vendor memory + smarter category prediction
-- `/vat-summary` command
-- `/month YYYY-MM` overview command
-- CSV/XLSX export
-- Multi-user support for commercial offering
-- Cloud deployment
+Runs on one small VM (~$5/mo) via Docker — API + web in containers, SQLite + files
+on a persistent volume, optional Caddy for automatic HTTPS:
 
----
+```bash
+cp .env.example .env          # set OPENAI_API_KEY, JWT_SECRET, PUBLIC_API_URL
+docker compose up -d --build              # HTTP by IP
+# docker compose --profile tls up -d --build   # HTTPS on a domain
+```
 
-# 📄 License
+Full walkthrough (VM setup, DNS, backups, pointing the mobile app at it):
+[`deploy/DEPLOY.md`](deploy/DEPLOY.md).
 
-MIT — free to use and modify.
+## Scope — what's mocked
+
+Deliberately **not** built (it's a demo):
+
+- **No multi-tenancy** — one demo account with login.
+- **Moneybird export is mocked** — it builds the *correct* purchase-invoice payload
+  and shows it; it doesn't POST anywhere. Wire a real token to make it live.
+- **No email ingestion** — noted in the UI as "also available via email-in".
+- **No payments / subscriptions**, no on-device receipt cropping.
+
+## Tech notes
+
+- **DB is SQLite** via `better-sqlite3`, behind a thin `apps/api/src/db.js`. Raw SQL,
+  no ORM. Swapping to Postgres is localized to that one module + the store.
+- PDF text extraction uses **`unpdf`** (a maintained pdf.js build).
+- LLM extraction is **OpenAI `gpt-4.1-mini`** with a strict JSON schema.
+
+## License
+
+MIT

@@ -1,0 +1,13 @@
+node_modules
+npm-debug.log
+.env
+.env.*
+!.env.example
+data
+storage
+*.db
+*.db-*
+*.sqlite*
+samples/sample-invoice.pdf
+Dockerfile
+.dockerignore

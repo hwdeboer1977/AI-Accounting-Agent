@@ -1,0 +1,18 @@
+# deploy/Caddyfile — one domain, automatic HTTPS (Let's Encrypt).
+# API calls (client-side) go to https://DOMAIN/api/* → api:4000.
+# Everything else → the Next.js web app on web:3000.
+#
+# So set PUBLIC_API_URL=https://DOMAIN in .env — the browser hits the same origin.
+
+{$DOMAIN} {
+	encode gzip
+
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

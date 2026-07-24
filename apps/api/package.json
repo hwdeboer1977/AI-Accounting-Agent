@@ -1,0 +1,28 @@
+{
+  "name": "@accounting/api",
+  "version": "1.0.0",
+  "description": "The one backend: Express + SQLite invoice-processing API",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "fast-xml-parser": "^4.5.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.1",
+    "openai": "^6.10.0",
+    "tesseract.js": "^6.0.1",
+    "unpdf": "^0.12.1",
+    "uuid": "^11.0.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11",
+    "pdfkit": "^0.15.1"
+  }
+}

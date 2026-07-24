@@ -1,0 +1,62 @@
+# docker-compose.yml — the cheap-VM deploy: API + web on one box.
+# Quick (HTTP, by IP):   docker compose up -d --build
+# With HTTPS (a domain): docker compose --profile tls up -d --build
+#
+# Config comes from a .env file next to this one (copy .env.example → .env).
+
+services:
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      DEMO_EMAIL: ${DEMO_EMAIL:-demo@accounting.dev}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
+      PORT: "4000"
+    volumes:
+      - api-data:/data          # SQLite DB + uploaded originals persist here
+    ports:
+      - "4000:4000"             # direct access for the quick (no-domain) path
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        # Baked in at build time — must be the URL the phone/browser can reach.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL in .env}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  # Optional: automatic HTTPS on one domain, routing /api → api, everything else → web.
+  # Enable with:  docker compose --profile tls up -d --build
+  caddy:
+    image: caddy:2
+    profiles: ["tls"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env when using the tls profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  api-data:
+  caddy-data:
+  caddy-config:
